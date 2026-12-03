@@ -24,7 +24,10 @@
     "@actions/tool-cache": "^4.0.0"
   },
   "devDependencies": {
-    "ava": "^8.5.0"
+    "ava": "^8.6.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   },
   "directories": {
     "test": "test"
