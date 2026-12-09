@@ -112,6 +112,7 @@ jobs:
           where tar
           tar --version
           where pwsh || echo no pwsh on PATH
+          exit /b 0
 
       - name: Setup kosli CLI
         id: setup
