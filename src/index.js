@@ -3,7 +3,7 @@ import crypto from "crypto";
 import fs from "fs";
 import * as core from "@actions/core";
 import * as tc from "@actions/tool-cache";
-import { getAssetFilename, getChecksumsUrl, getDownloadUrl, resolveVersion, verifyChecksum } from "./download.js";
+import { getAssetFilename, getChecksumsUrl, getDownloadUrl, isZipAsset, resolveVersion, verifyChecksum } from "./download.js";
 import { withRetries } from "./retry.js";
 
 async function setup() {
@@ -27,7 +27,11 @@ async function setup() {
         { onRetry: logRetry("downloading Kosli CLI") }
       );
       await verifyDownload({ pathToTarball, version: resolvedVersion, platform, arch });
-      const extracted = await tc.extractTar(pathToTarball);
+      // Extracting a zip with tc.extractTar works only where tar is bsdtar.
+      const extract = isZipAsset(getAssetFilename({ platform, arch, version: resolvedVersion }))
+        ? tc.extractZip
+        : tc.extractTar;
+      const extracted = await extract(pathToTarball);
       pathToCLI = await tc.cacheDir(extracted, "kosli", resolvedVersion);
     } else {
       console.log(`using cached Kosli CLI v${resolvedVersion} from ${pathToCLI}`);
