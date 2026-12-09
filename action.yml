@@ -10,19 +10,19 @@ inputs:
     required: false
     default: ${{ github.token }}
   download-url:
-    description: Base URL of a mirror of the kosli-dev/cli GitHub Releases (e.g. an Artifactory remote repository) to download the CLI and its checksums from, in place of https://github.com/kosli-dev/cli/releases/download. Requires a full `version`, so the action makes no request to GitHub.
+    description: Base URL of a mirror of the kosli-dev/cli GitHub Releases (e.g. an Artifactory remote repository) to download the CLI and its checksums from, in place of https://github.com/kosli-dev/cli/releases/download. Requires a full `version`, so the action makes no request to GitHub. The mirror must serve the checksums file.
     required: false
     default: ''
   download-token:
-    description: Token sent as a Bearer token to `download-url`. Not with `download-username` and `download-password`.
+    description: Token sent as a Bearer token to an https `download-url`. Not with `download-username` and `download-password`.
     required: false
     default: ''
   download-username:
-    description: Username sent with `download-password` as Basic auth to `download-url`.
+    description: Username sent with `download-password` as Basic auth to an https `download-url`.
     required: false
     default: ''
   download-password:
-    description: Password or API key sent with `download-username` as Basic auth to `download-url`.
+    description: Password or API key sent with `download-username` as Basic auth to an https `download-url`.
     required: false
     default: ''
 outputs:

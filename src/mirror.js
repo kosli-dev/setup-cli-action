@@ -2,13 +2,20 @@ import { GITHUB_DOWNLOAD_URL, classifyVersion } from "./download.js";
 
 // Where to download release assets from, and the Authorization header to send.
 // `credential` is the secret part of that header, for the caller to mask in logs.
+// `requireChecksums` makes a missing checksums file fail the install: a mirror
+// that lacks it would otherwise skip verification.
 // Throws on an invalid combination of inputs. Empty inputs count as unset.
 export function getDownloadConfig({ downloadUrl, token, username, password, version }) {
   if (!downloadUrl) {
     if (token || username || password) {
       throw new Error("download-token, download-username and download-password require download-url");
     }
-    return { baseUrl: GITHUB_DOWNLOAD_URL, authorization: undefined, credential: undefined };
+    return {
+      baseUrl: GITHUB_DOWNLOAD_URL,
+      authorization: undefined,
+      credential: undefined,
+      requireChecksums: false
+    };
   }
 
   const baseUrl = parseBaseUrl(downloadUrl);
@@ -22,7 +29,11 @@ export function getDownloadConfig({ downloadUrl, token, username, password, vers
     );
   }
 
-  return { baseUrl, ...getAuthorization({ token, username, password }) };
+  const auth = getAuthorization({ token, username, password });
+  if (auth.authorization && new URL(baseUrl).protocol === "http:") {
+    throw new Error("download-url must use https when download credentials are set");
+  }
+  return { baseUrl, ...auth, requireChecksums: true };
 }
 
 // Errors never echo the URL, as it may carry credentials.

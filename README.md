@@ -89,9 +89,14 @@ With `download-url` set, the action makes no request to github.com or api.github
 
 - `version` must be a full version such as `2.11.43`. The action fails for `latest` and major or
   minor pins, because those resolve through the GitHub API.
-- Credentials go to the mirror only. The action drops them if the mirror redirects to another host.
-- The action still verifies the archive against the checksums file. If the mirror returns 404 for
-  that file, the action warns and skips verification, as it does for old releases without one.
+- Credentials go to the mirror only, and need an `https` `download-url`. The action drops them if
+  the mirror redirects to another host.
+- The mirror must serve the checksums file. The action verifies the archive against it and fails
+  if the mirror returns 404 for it.
+
+The checksums file comes from the same mirror as the archive, so verification catches a corrupted
+download, not a compromised mirror. On a self-hosted runner that keeps its tool cache between jobs,
+an installed version is reused whichever source it came from.
 
 ## Inputs
 
@@ -110,9 +115,11 @@ The action supports the following inputs:
 - `download-url`: Base URL of a mirror of the `kosli-dev/cli` GitHub Releases to download from, in
   place of `https://github.com/kosli-dev/cli/releases/download`. Requires a full `version`. See
   [Download from an internal mirror](#download-from-an-internal-mirror).
-- `download-token`: Token sent to `download-url` as `Authorization: Bearer <token>`.
+- `download-token`: Token sent to `download-url` as `Authorization: Bearer <token>`. Requires an
+  `https` `download-url`.
 - `download-username` and `download-password`: Credentials sent to `download-url` as Basic auth.
-  Set both, or neither. Use either these or `download-token`, not both.
+  Set both, or neither. Use either these or `download-token`, not both. Require an `https`
+  `download-url`.
 
 ## Outputs
 

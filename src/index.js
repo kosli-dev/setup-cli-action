@@ -11,7 +11,7 @@ async function setup() {
   try {
     const version = core.getInput("version");
     const token = core.getInput("github-token");
-    const { baseUrl, authorization, credential } = getDownloadConfig({
+    const { baseUrl, authorization, credential, requireChecksums } = getDownloadConfig({
       downloadUrl: core.getInput("download-url"),
       token: core.getInput("download-token"),
       username: core.getInput("download-username"),
@@ -37,7 +37,15 @@ async function setup() {
         () => tc.downloadTool(downloadUrl, undefined, authorization),
         { onRetry: logRetry("downloading Kosli CLI") }
       );
-      await verifyDownload({ pathToTarball, version: resolvedVersion, platform, arch, baseUrl, authorization });
+      await verifyDownload({
+        pathToTarball,
+        version: resolvedVersion,
+        platform,
+        arch,
+        baseUrl,
+        authorization,
+        requireChecksums
+      });
       const extracted = await tc.extractTar(pathToTarball);
       pathToCLI = await tc.cacheDir(extracted, "kosli", resolvedVersion);
     } else {
@@ -55,8 +63,8 @@ async function setup() {
 // Verify the downloaded asset against the release's SHA-256 checksums file. A
 // mismatch (or the asset missing from the file) throws and fails the action. If the
 // release published no checksums file at all (e.g. very old versions), we warn and
-// continue rather than break the install.
-async function verifyDownload({ pathToTarball, version, platform, arch, baseUrl, authorization }) {
+// continue rather than break the install, unless `requireChecksums` is set.
+async function verifyDownload({ pathToTarball, version, platform, arch, baseUrl, authorization, requireChecksums }) {
   const checksumsUrl = getChecksumsUrl(version, baseUrl);
   let checksumsPath;
   try {
@@ -65,6 +73,11 @@ async function verifyDownload({ pathToTarball, version, platform, arch, baseUrl,
       { onRetry: logRetry("downloading Kosli CLI checksums") }
     );
   } catch (e) {
+    if (e.httpStatusCode === 404 && requireChecksums) {
+      throw new Error(
+        `${checksumsUrl} returned 404; download-url must serve the release's checksums file to verify the download`
+      );
+    }
     if (e.httpStatusCode === 404) {
       core.warning(
         `no checksums file published for Kosli CLI v${version}; skipping checksum verification`

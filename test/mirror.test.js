@@ -10,8 +10,13 @@ test("getDownloadConfig defaults to GitHub Releases without credentials", t => {
   t.deepEqual(getDownloadConfig({ version: "latest" }), {
     baseUrl: GITHUB_DOWNLOAD_URL,
     authorization: undefined,
-    credential: undefined
+    credential: undefined,
+    requireChecksums: false
   });
+});
+
+test("getDownloadConfig requires the checksums file from a mirror", t => {
+  t.true(getDownloadConfig({ downloadUrl: mirrorUrl, version: "2.11.43" }).requireChecksums);
 });
 
 test("getDownloadConfig treats empty inputs as unset", t => {
@@ -47,6 +52,15 @@ test("getDownloadConfig strips trailing slashes from download-url", t => {
 test("getDownloadConfig accepts an http download-url", t => {
   const downloadUrl = "http://mirror.internal:8081/kosli";
   t.is(getDownloadConfig({ downloadUrl, version: "2.11.43" }).baseUrl, downloadUrl);
+});
+
+test("getDownloadConfig rejects credentials over an http download-url", t => {
+  const downloadUrl = "http://mirror.internal:8081/kosli";
+  for (const creds of [{ token: "t" }, { username: "bob", password: "pw" }]) {
+    t.throws(() => getDownloadConfig({ downloadUrl, ...creds, version: "2.11.43" }), {
+      message: /download-url must use https when download credentials are set/
+    });
+  }
 });
 
 test("getDownloadConfig rejects a download-url that is not a URL", t => {
