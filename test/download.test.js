@@ -1,5 +1,6 @@
 import test from "ava";
 import {
+  GITHUB_DOWNLOAD_URL,
   getAssetFilename,
   getChecksumsUrl,
   getDownloadUrl,
@@ -206,6 +207,28 @@ test("getChecksumsUrl points at the release's checksums file", t => {
     getChecksumsUrl("2.11.43"),
     "https://github.com/kosli-dev/cli/releases/download/v2.11.43/kosli_2.11.43_checksums.txt"
   );
+});
+
+// --- mirror base URL ---
+
+const mirrorBaseUrl = "https://artifactory.example.com/artifactory/github-remote/kosli-dev/cli/releases/download";
+
+test("getDownloadUrl builds the asset URL under a given base URL", t => {
+  t.is(
+    getDownloadUrl({ version: "2.11.43", platform: "linux", arch: "x64", baseUrl: mirrorBaseUrl }),
+    `${mirrorBaseUrl}/v2.11.43/kosli_2.11.43_linux_amd64.tar.gz`
+  );
+});
+
+test("getChecksumsUrl builds the checksums URL under a given base URL", t => {
+  t.is(
+    getChecksumsUrl("2.11.43", mirrorBaseUrl),
+    `${mirrorBaseUrl}/v2.11.43/kosli_2.11.43_checksums.txt`
+  );
+});
+
+test("GITHUB_DOWNLOAD_URL is the kosli-dev/cli GitHub Releases download base", t => {
+  t.is(GITHUB_DOWNLOAD_URL, "https://github.com/kosli-dev/cli/releases/download");
 });
 
 // --- verifyChecksum ---

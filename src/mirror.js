@@ -1,0 +1,69 @@
+import { GITHUB_DOWNLOAD_URL, classifyVersion } from "./download.js";
+
+// Where to download release assets from, and the Authorization header to send.
+// `credential` is the secret part of that header, for the caller to mask in logs.
+// Throws on an invalid combination of inputs. Empty inputs count as unset.
+export function getDownloadConfig({ downloadUrl, token, username, password, version }) {
+  if (!downloadUrl) {
+    if (token || username || password) {
+      throw new Error("download-token, download-username and download-password require download-url");
+    }
+    return { baseUrl: GITHUB_DOWNLOAD_URL, authorization: undefined, credential: undefined };
+  }
+
+  const baseUrl = parseBaseUrl(downloadUrl);
+
+  // latest and major/minor pins resolve through api.github.com, which a mirror
+  // is there to avoid.
+  const { kind } = classifyVersion(version);
+  if (kind === "latest" || kind === "partial") {
+    throw new Error(
+      `version "${version}" is resolved through the GitHub API; with download-url set, pass a full version such as 2.11.43`
+    );
+  }
+
+  return { baseUrl, ...getAuthorization({ token, username, password }) };
+}
+
+// Errors never echo the URL, as it may carry credentials.
+function parseBaseUrl(downloadUrl) {
+  let parsed;
+  try {
+    parsed = new URL(downloadUrl);
+  } catch {
+    throw new Error("download-url is not a valid URL");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error(`download-url must use http or https, not ${parsed.protocol.slice(0, -1)}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(
+      "download-url must not contain credentials; set download-token, or download-username and download-password"
+    );
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error("download-url must not contain a query string or fragment");
+  }
+  return downloadUrl.replace(/\/+$/, "");
+}
+
+function getAuthorization({ token, username, password }) {
+  if (token && (username || password)) {
+    throw new Error("set download-token or download-username and download-password, not both");
+  }
+  if (token) {
+    return { authorization: `Bearer ${token}`, credential: token };
+  }
+  if (!username && !password) {
+    return { authorization: undefined, credential: undefined };
+  }
+  if (!username || !password) {
+    throw new Error("download-username and download-password must be set together");
+  }
+  // RFC 7617: the user-id ends at the first colon.
+  if (username.includes(":")) {
+    throw new Error('download-username must not contain ":"');
+  }
+  const credential = Buffer.from(`${username}:${password}`, "utf8").toString("base64");
+  return { authorization: `Basic ${credential}`, credential };
+}

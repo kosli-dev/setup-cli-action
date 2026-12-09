@@ -66,6 +66,33 @@ steps:
     version: latest
 ```
 
+### Download from an internal mirror
+
+Where runners cannot reach github.com, point `download-url` at a mirror of the
+[kosli-dev/cli releases](https://github.com/kosli-dev/cli/releases), such as a JFrog Artifactory
+remote repository. The mirror must serve the same paths as GitHub Releases under that base URL:
+`<download-url>/v<version>/kosli_<version>_<os>_<arch>.<ext>` and
+`<download-url>/v<version>/kosli_<version>_checksums.txt`.
+
+```yaml
+steps:
+- name: setup-kosli-cli
+  uses: kosli-dev/setup-cli-action@v5
+  with:
+    version: 2.11.43
+    download-url: https://artifactory.example.com/artifactory/github-remote/kosli-dev/cli/releases/download
+    download-username: ${{ secrets.ARTIFACTORY_USERNAME }}
+    download-password: ${{ secrets.ARTIFACTORY_TOKEN }}
+```
+
+With `download-url` set, the action makes no request to github.com or api.github.com:
+
+- `version` must be a full version such as `2.11.43`. The action fails for `latest` and major or
+  minor pins, because those resolve through the GitHub API.
+- Credentials go to the mirror only. The action drops them if the mirror redirects to another host.
+- The action still verifies the archive against the checksums file. If the mirror returns 404 for
+  that file, the action warns and skips verification, as it does for old releases without one.
+
 ## Inputs
 
 The action supports the following inputs:
@@ -80,6 +107,12 @@ The action supports the following inputs:
   Quote partial versions (see the note above). Defaults to `latest`.
 - `github-token`: Token used to authenticate the GitHub API calls that resolve `latest` or a
   major/minor pin. Defaults to `${{ github.token }}`; normally you do not need to set this.
+- `download-url`: Base URL of a mirror of the `kosli-dev/cli` GitHub Releases to download from, in
+  place of `https://github.com/kosli-dev/cli/releases/download`. Requires a full `version`. See
+  [Download from an internal mirror](#download-from-an-internal-mirror).
+- `download-token`: Token sent to `download-url` as `Authorization: Bearer <token>`.
+- `download-username` and `download-password`: Credentials sent to `download-url` as Basic auth.
+  Set both, or neither. Use either these or `download-token`, not both.
 
 ## Outputs
 

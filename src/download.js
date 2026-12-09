@@ -30,14 +30,16 @@ export function getAssetFilename({ version, platform, arch }) {
   return `kosli_${version}_${mapOS(platform)}_${mapArch(arch)}.${extension}`;
 }
 
-export function getDownloadUrl({ version, platform, arch }) {
+export const GITHUB_DOWNLOAD_URL = "https://github.com/kosli-dev/cli/releases/download";
+
+export function getDownloadUrl({ version, platform, arch, baseUrl = GITHUB_DOWNLOAD_URL }) {
   const filename = getAssetFilename({ version, platform, arch });
-  return `https://github.com/kosli-dev/cli/releases/download/v${version}/${filename}`;
+  return `${baseUrl}/v${version}/${filename}`;
 }
 
 // URL of the SHA-256 checksums file published alongside each release.
-export function getChecksumsUrl(version) {
-  return `https://github.com/kosli-dev/cli/releases/download/v${version}/kosli_${version}_checksums.txt`;
+export function getChecksumsUrl(version, baseUrl = GITHUB_DOWNLOAD_URL) {
+  return `${baseUrl}/v${version}/kosli_${version}_checksums.txt`;
 }
 
 // Verify that `actualHex` matches the digest recorded for `assetFilename` in a
