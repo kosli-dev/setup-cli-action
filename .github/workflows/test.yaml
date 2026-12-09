@@ -82,6 +82,8 @@ jobs:
   mirror:
     name: Test download-url
     runs-on: ubuntu-latest
+    env:
+      MIRROR: ${{ github.workspace }}/../mirror
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,35 +91,86 @@ jobs:
       - name: Install deps and build
         run: npm ci && npm run build
 
-      # GitHub Releases itself stands in for a mirror; the trailing slash checks
-      # that download-url is normalised.
-      - name: Setup kosli CLI from download-url
-        id: setup
+      # "full" holds the archive and its checksums file, "bare" only the archive.
+      - name: Start a local release mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "$MIRROR/full/v2.11.27" "$MIRROR/bare/v2.11.27"
+          for f in kosli_2.11.27_linux_amd64.tar.gz kosli_2.11.27_checksums.txt; do
+            curl -fsSL -o "$MIRROR/full/v2.11.27/$f" "https://github.com/kosli-dev/cli/releases/download/v2.11.27/$f"
+          done
+          cp "$MIRROR/full/v2.11.27/kosli_2.11.27_linux_amd64.tar.gz" "$MIRROR/bare/v2.11.27/"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+            -keyout "$MIRROR/key.pem" -out "$MIRROR/cert.pem"
+          nohup node .github/scripts/fake-mirror.mjs "$MIRROR" 8443 ci-token \
+            "$MIRROR/cert.pem" "$MIRROR/key.pem" "$MIRROR/requests.log" > "$MIRROR/server.out" 2>&1 &
+          for _ in $(seq 1 20); do
+            if curl -s -o /dev/null --cacert "$MIRROR/cert.pem" https://localhost:8443/; then exit 0; fi
+            sleep 0.5
+          done
+          cat "$MIRROR/server.out"
+          exit 1
+
+      - name: Clear the probe request from the mirror log
+        run: rm -f "$MIRROR/requests.log"
+
+      # Runs first: once 2.11.27 is in the tool cache, later steps skip the download.
+      - name: Setup kosli CLI from a mirror without checksums
+        id: reject-no-checksums
+        continue-on-error: true
         uses: ./
+        env:
+          NODE_EXTRA_CA_CERTS: ${{ env.MIRROR }}/cert.pem
         with:
           version: 2.11.27
-          download-url: https://github.com/kosli-dev/cli/releases/download/
+          download-url: https://localhost:8443/bare
+          download-token: ci-token
 
-      - name: Verify installed version
+      - name: Setup kosli CLI from the mirror
+        id: setup
+        uses: ./
         env:
-          RESOLVED: ${{ steps.setup.outputs.version }}
-        run: |
-          installed=$(kosli version --short)
-          if [ "$installed" != "v2.11.27" ] || [ "$RESOLVED" != "2.11.27" ]; then
-            echo "expected v2.11.27 (output 2.11.27), got ${installed} (output ${RESOLVED})"
-            exit 1
-          fi
+          NODE_EXTRA_CA_CERTS: ${{ env.MIRROR }}/cert.pem
+        with:
+          version: 2.11.27
+          download-url: https://localhost:8443/full/
+          download-token: ci-token
 
-      - name: Setup kosli CLI from download-url with latest
+      - name: Setup kosli CLI from the mirror with latest
         id: reject-latest
         continue-on-error: true
         uses: ./
         with:
           version: latest
-          download-url: https://github.com/kosli-dev/cli/releases/download
+          download-url: https://localhost:8443/full
 
-      - name: Verify latest was rejected
-        if: steps.reject-latest.outcome != 'failure'
+      - name: Verify outcomes and mirror requests
+        shell: python
+        env:
+          REJECT_NO_CHECKSUMS: ${{ steps.reject-no-checksums.outcome }}
+          REJECT_LATEST: ${{ steps.reject-latest.outcome }}
+          RESOLVED: ${{ steps.setup.outputs.version }}
         run: |
-          echo "expected version latest with download-url to fail"
-          exit 1
+          import json, os, subprocess, sys
+          errors = []
+          for name in ("REJECT_NO_CHECKSUMS", "REJECT_LATEST"):
+              if os.environ[name] != "failure":
+                  errors.append(f"{name}: expected failure, got {os.environ[name]!r}")
+          installed = subprocess.run(["kosli", "version", "--short"], capture_output=True, text=True).stdout.strip()
+          if installed != "v2.11.27" or os.environ["RESOLVED"] != "2.11.27":
+              errors.append(f"installed {installed!r}, output {os.environ['RESOLVED']!r}")
+          with open(os.path.join(os.environ["MIRROR"], "requests.log")) as f:
+              got = [json.loads(line) for line in f]
+          want = [
+              {"path": "/bare/v2.11.27/kosli_2.11.27_linux_amd64.tar.gz", "status": 200},
+              {"path": "/bare/v2.11.27/kosli_2.11.27_checksums.txt", "status": 404},
+              {"path": "/full/v2.11.27/kosli_2.11.27_linux_amd64.tar.gz", "status": 200},
+              {"path": "/full/v2.11.27/kosli_2.11.27_checksums.txt", "status": 200},
+          ]
+          want = [dict(w, auth="Bearer ci-token") for w in want]
+          if got != want:
+              errors.append(f"mirror requests:\n got  {got}\n want {want}")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
