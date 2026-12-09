@@ -52,8 +52,13 @@ function parseBaseUrl(downloadUrl) {
       "download-url must not contain credentials; set download-token, or download-username and download-password"
     );
   }
-  if (parsed.search || parsed.hash) {
+  // URL leaves search and hash empty for a bare "?" or "#", so check the raw input.
+  if (/[?#]/.test(downloadUrl)) {
     throw new Error("download-url must not contain a query string or fragment");
+  }
+  // @actions/http-client resolves the bracketed hostname through DNS, which fails.
+  if (parsed.hostname.startsWith("[")) {
+    throw new Error("download-url must use a hostname or IPv4 address, not an IPv6 address");
   }
   return downloadUrl.replace(/\/+$/, "");
 }

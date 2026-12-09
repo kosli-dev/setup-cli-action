@@ -18,8 +18,10 @@ async function setup() {
       password: core.getInput("download-password"),
       version
     });
-    if (credential) {
-      core.setSecret(credential);
+    for (const secret of [credential, core.getInput("download-password")]) {
+      if (secret) {
+        core.setSecret(secret);
+      }
     }
     const platform = os.platform();
     const arch = os.arch();

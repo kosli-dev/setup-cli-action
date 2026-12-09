@@ -84,9 +84,17 @@ test("getDownloadConfig rejects credentials in download-url without echoing them
 });
 
 test("getDownloadConfig rejects a download-url with a query string or fragment", t => {
-  for (const suffix of ["?repo=kosli", "#releases"]) {
+  for (const suffix of ["?repo=kosli", "#releases", "?", "#", "/?"]) {
     t.throws(() => getDownloadConfig({ downloadUrl: `${mirrorUrl}${suffix}`, version: "2.11.43" }), {
       message: /download-url must not contain a query string or fragment/
+    });
+  }
+});
+
+test("getDownloadConfig rejects an IPv6 address in download-url", t => {
+  for (const downloadUrl of ["https://[::1]:8443/kosli", "https://[2001:db8::1]/kosli"]) {
+    t.throws(() => getDownloadConfig({ downloadUrl, version: "2.11.43" }), {
+      message: /download-url must use a hostname or IPv4 address, not an IPv6 address/
     });
   }
 });

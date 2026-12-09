@@ -85,10 +85,16 @@ steps:
     download-password: ${{ secrets.ARTIFACTORY_TOKEN }}
 ```
 
-With `download-url` set, the action makes no request to github.com or api.github.com:
+With `download-url` set, the action sends its own requests only to the mirror, never to github.com
+or api.github.com. A mirror that redirects to GitHub still sends the runner there, without
+credentials. The runner fetches the action itself as it does for any other action.
+
+The action enforces these rules:
 
 - `version` must be a full version such as `2.11.43`. The action fails for `latest` and major or
   minor pins, because those resolve through the GitHub API.
+- `download-url` must be `http` or `https`, with a hostname or IPv4 address, and no credentials,
+  query string or fragment.
 - Credentials go to the mirror only, and need an `https` `download-url`. The action drops them if
   the mirror redirects to another host.
 - The mirror must serve the checksums file. The action verifies the archive against it and fails
