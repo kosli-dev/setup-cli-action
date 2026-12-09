@@ -121,7 +121,10 @@ jobs:
           version: 2.11.27
 
       - name: Verify installed version
-        shell: cmd
         run: |
-          kosli version --short
-          kosli version --short | findstr /x "v2.11.27"
+          installed=$(kosli version --short)
+          printf '%s' "$installed" | od -c
+          if [ "$installed" != "v2.11.27" ]; then
+            echo "expected v2.11.27, got ${installed}"
+            exit 1
+          fi
