@@ -78,3 +78,46 @@ jobs:
           if resolved not in installed:
               print(f"resolved {resolved!r} not found in installed {installed!r}")
               sys.exit(1)
+
+  mirror:
+    name: Test download-url
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install deps and build
+        run: npm ci && npm run build
+
+      # GitHub Releases itself stands in for a mirror; the trailing slash checks
+      # that download-url is normalised.
+      - name: Setup kosli CLI from download-url
+        id: setup
+        uses: ./
+        with:
+          version: 2.11.27
+          download-url: https://github.com/kosli-dev/cli/releases/download/
+
+      - name: Verify installed version
+        env:
+          RESOLVED: ${{ steps.setup.outputs.version }}
+        run: |
+          installed=$(kosli version --short)
+          if [ "$installed" != "v2.11.27" ] || [ "$RESOLVED" != "2.11.27" ]; then
+            echo "expected v2.11.27 (output 2.11.27), got ${installed} (output ${RESOLVED})"
+            exit 1
+          fi
+
+      - name: Setup kosli CLI from download-url with latest
+        id: reject-latest
+        continue-on-error: true
+        uses: ./
+        with:
+          version: latest
+          download-url: https://github.com/kosli-dev/cli/releases/download
+
+      - name: Verify latest was rejected
+        if: steps.reject-latest.outcome != 'failure'
+        run: |
+          echo "expected version latest with download-url to fail"
+          exit 1
