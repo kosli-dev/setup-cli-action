@@ -32,6 +32,26 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Model IDs come from the org variables CLAUDE_OPUS_MODEL and CLAUDE_SONNET_MODEL,
+      # with pinned fallbacks. They are checked to be bare model IDs, so a variable can
+      # change the model but cannot add other flags to claude_args.
+      - name: Resolve Claude models
+        id: models
+        env:
+          OPUS: ${{ vars.CLAUDE_OPUS_MODEL || 'claude-opus-5-5' }}
+          SONNET: ${{ vars.CLAUDE_SONNET_MODEL || 'claude-sonnet-5-5' }}
+        run: |
+          set -euo pipefail
+          for m in "$OPUS" "$SONNET"; do
+            if [[ ! "$m" =~ ^claude-[a-z0-9-]+$ ]]; then
+              echo "::error::Not a Claude model ID: '$m'. Check the CLAUDE_OPUS_MODEL and CLAUDE_SONNET_MODEL variables."
+              exit 1
+            fi
+          done
+          echo "opus=$OPUS" >> "$GITHUB_OUTPUT"
+          echo "sonnet=$SONNET" >> "$GITHUB_OUTPUT"
+          echo "Claude models: opus=$OPUS sonnet=$SONNET" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Claude review (dependency updates)
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         env:
@@ -46,7 +66,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --max-budget-usd 5
-            --model claude-opus-5-5
+            --model ${{ steps.models.outputs.opus }}
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
           prompt: |
             REPO: ${{ github.repository }}
@@ -88,6 +108,26 @@ jobs:
         with:
           fetch-depth: 0     # full history so the follow-up step can diff before..after
 
+      # Model IDs come from the org variables CLAUDE_OPUS_MODEL and CLAUDE_SONNET_MODEL,
+      # with pinned fallbacks. They are checked to be bare model IDs, so a variable can
+      # change the model but cannot add other flags to claude_args.
+      - name: Resolve Claude models
+        id: models
+        env:
+          OPUS: ${{ vars.CLAUDE_OPUS_MODEL || 'claude-opus-5-5' }}
+          SONNET: ${{ vars.CLAUDE_SONNET_MODEL || 'claude-sonnet-5-5' }}
+        run: |
+          set -euo pipefail
+          for m in "$OPUS" "$SONNET"; do
+            if [[ ! "$m" =~ ^claude-[a-z0-9-]+$ ]]; then
+              echo "::error::Not a Claude model ID: '$m'. Check the CLAUDE_OPUS_MODEL and CLAUDE_SONNET_MODEL variables."
+              exit 1
+            fi
+          done
+          echo "opus=$OPUS" >> "$GITHUB_OUTPUT"
+          echo "sonnet=$SONNET" >> "$GITHUB_OUTPUT"
+          echo "Claude models: opus=$OPUS sonnet=$SONNET" >> "$GITHUB_STEP_SUMMARY"
+
       # ── First review: full pass ───────────────────────────────────────────────
       - name: Full review
         if: github.event.action != 'synchronize'
@@ -104,7 +144,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --max-budget-usd 5
-            --model claude-opus-5-5
+            --model ${{ steps.models.outputs.opus }}
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*)"
           prompt: |
             REPO: ${{ github.repository }}
@@ -188,7 +228,7 @@ jobs:
                finding you evaluated and the count of any new inline comments. If every touched
                finding is resolved and nothing new was found, say so in a single line.
           claude_args: >-
-            --model claude-sonnet-5-5
+            --model ${{ steps.models.outputs.sonnet }}
             --max-turns 40
             --max-budget-usd 5
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Read,Grep,Glob"
