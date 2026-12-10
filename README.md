@@ -66,6 +66,44 @@ steps:
     version: latest
 ```
 
+### Download from an internal mirror
+
+Where runners cannot reach github.com, point `download-url` at a mirror of the
+[kosli-dev/cli releases](https://github.com/kosli-dev/cli/releases), such as a JFrog Artifactory
+remote repository. The mirror must serve the same paths as GitHub Releases under that base URL:
+`<download-url>/v<version>/kosli_<version>_<os>_<arch>.<ext>` and
+`<download-url>/v<version>/kosli_<version>_checksums.txt`.
+
+```yaml
+steps:
+- name: setup-kosli-cli
+  uses: kosli-dev/setup-cli-action@v5
+  with:
+    version: 2.11.43
+    download-url: https://artifactory.example.com/artifactory/github-remote/kosli-dev/cli/releases/download
+    download-username: ${{ secrets.ARTIFACTORY_USERNAME }}
+    download-password: ${{ secrets.ARTIFACTORY_TOKEN }}
+```
+
+With `download-url` set, the action sends its own requests only to the mirror, never to github.com
+or api.github.com. A mirror that redirects to GitHub still sends the runner there, without
+credentials. The runner fetches the action itself as it does for any other action.
+
+The action enforces these rules:
+
+- `version` must be a full version such as `2.11.43`. The action fails for `latest` and major or
+  minor pins, because those resolve through the GitHub API.
+- `download-url` must be `http` or `https`, with a hostname or IPv4 address, and no credentials,
+  query string or fragment.
+- Credentials go to the mirror only, and need an `https` `download-url`. The action drops them if
+  the mirror redirects to another host.
+- The mirror must serve the checksums file. The action verifies the archive against it and fails
+  if the mirror returns 404 for it.
+
+The checksums file comes from the same mirror as the archive, so verification catches a corrupted
+download, not a compromised mirror. On a self-hosted runner that keeps its tool cache between jobs,
+an installed version is reused whichever source it came from.
+
 ## Inputs
 
 The action supports the following inputs:
@@ -80,6 +118,14 @@ The action supports the following inputs:
   Quote partial versions (see the note above). Defaults to `latest`.
 - `github-token`: Token used to authenticate the GitHub API calls that resolve `latest` or a
   major/minor pin. Defaults to `${{ github.token }}`; normally you do not need to set this.
+- `download-url`: Base URL of a mirror of the `kosli-dev/cli` GitHub Releases to download from, in
+  place of `https://github.com/kosli-dev/cli/releases/download`. Requires a full `version`. See
+  [Download from an internal mirror](#download-from-an-internal-mirror).
+- `download-token`: Token sent to `download-url` as `Authorization: Bearer <token>`. Requires an
+  `https` `download-url`.
+- `download-username` and `download-password`: Credentials sent to `download-url` as Basic auth.
+  Set both, or neither. Use either these or `download-token`, not both. Require an `https`
+  `download-url`.
 
 ## Outputs
 

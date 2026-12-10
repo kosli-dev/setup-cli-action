@@ -1,7 +1,7 @@
 // ECONNRESET / ETIMEDOUT / EAI_AGAIN / EPIPE are clearly transient.
-// ENOTFOUND and ECONNREFUSED are deliberately excluded - the download URL is
-// hardcoded by this action, so those codes indicate a hard GitHub outage or
-// DNS-wide failure where retrying just delays the inevitable.
+// ENOTFOUND and ECONNREFUSED are deliberately excluded - they indicate a hard
+// GitHub outage, a DNS-wide failure or a wrong download-url, where retrying
+// just delays the inevitable.
 const TRANSIENT_NETWORK_CODES = new Set([
   "ECONNRESET",
   "ETIMEDOUT",
