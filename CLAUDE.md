@@ -1,7 +1,8 @@
 # setup-kosli-cli
 
 A JavaScript GitHub Action (Node 24, ES modules) that installs the Kosli CLI from
-`kosli-dev/cli` GitHub releases onto Linux, macOS and Windows runners (x64 and arm64).
+`kosli-dev/cli` GitHub releases, or a mirror of them (`download-url`), onto Linux, macOS and
+Windows runners (x64 and arm64).
 Inputs and outputs live in `action.yml`; user-facing docs in `README.md`.
 
 ## Layout
@@ -10,6 +11,8 @@ Inputs and outputs live in `action.yml`; user-facing docs in `README.md`.
   Every failure goes through the one `core.setFailed` in `setup()`.
 - `src/download.js`: pure logic: asset names, URLs, version resolution, checksum verification.
 - `src/retry.js`: `withRetries` with full-jitter backoff and the transient-error classifier.
+- `src/mirror.js`: `getDownloadConfig` validates the `download-*` inputs and returns the base URL,
+  the `Authorization` header and whether the checksums file is required.
 
 New logic belongs in `download.js` or `retry.js` as an exported function with injectable
 dependencies (`octokit`, `sleeper`, `random`), leaving `index.js` as thin glue.
@@ -20,7 +23,9 @@ dependencies (`octokit`, `sleeper`, `random`), leaving `index.js` as thin glue.
   with fakes; nothing in them touches the network.
 - Integration: `.github/workflows/test.yaml` runs the action (`uses: ./`) across OS × version
   (`2.11.27`, `"2"`, `"2.11"`, `latest`), plus a `windows-extract` job that runs with GNU tar first on PATH and
-  without `pwsh`. A change to `index.js`, extraction or platform handling is proven there, not in ava.
+  without `pwsh`, and a `mirror` job that installs from a local HTTPS mirror requiring a token and
+  asserts the exact requests it received. A change to `index.js`, extraction, platform handling or
+  `download-url` is proven there, not in ava.
 
 ## Invariants
 
@@ -29,7 +34,11 @@ dependencies (`octokit`, `sleeper`, `random`), leaving `index.js` as thin glue.
   - `"2"` / `"2.11"` resolve to the newest *stable* release in that line, never a pre-release or a higher major;
   - the `version` output is always a bare `x.y.z`, without a leading `v`.
 - **Integrity**: the downloaded asset is checked against the release's `kosli_<v>_checksums.txt`.
-  A mismatch or a missing entry fails the action. A 404 on the checksums file (old releases) warns and continues.
+  A mismatch or a missing entry fails the action. A 404 on the checksums file (old releases) warns and continues,
+  except with `download-url` set, where it fails: a mirror without the file would otherwise skip verification.
+- **Mirror** (`download-url`): the action sends no request to github.com or api.github.com, so `latest` and
+  major/minor pins are rejected. The `Authorization` header goes only to `download-url`, which must be `https`
+  when credentials are set.
 - **Windows**: assets are `.zip`, everything else is `.tar.gz`. `tc.extractTar` runs whichever `tar` is first
   on PATH (GNU tar can't read zips), and `Expand-Archive` (used when `pwsh` is absent) needs a `.zip`
   extension, so `extractArchive` renames the download before calling `tc.extractZip`.
