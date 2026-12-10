@@ -14,12 +14,13 @@ Inputs and outputs live in `action.yml`; user-facing docs in `README.md`.
 - `src/mirror.js`: `getDownloadConfig` validates the `download-*` inputs and returns the base URL,
   the `Authorization` header and whether the checksums file is required.
 
-New logic belongs in `download.js` or `retry.js` as an exported function with injectable
-dependencies (`octokit`, `sleeper`, `random`), leaving `index.js` as thin glue.
+New logic belongs in a pure module under `src/` (`download.js`, `retry.js`, `mirror.js`, or a new one for a
+separate concern) as an exported function with injectable dependencies (`octokit`, `sleeper`, `random`),
+leaving `index.js` as thin glue.
 
 ## Testing
 
-- Unit tests: `npm test` (ava, `test/*.test.js`). Cover the pure functions in `src/download.js` and `src/retry.js`
+- Unit tests: `npm test` (ava, `test/*.test.js`). Cover the pure functions in the `src/` modules other than `index.js`
   with fakes; nothing in them touches the network.
 - Integration: `.github/workflows/test.yaml` runs the action (`uses: ./`) across OS × version
   (`2.11.27`, `"2"`, `"2.11"`, `latest`), plus a `windows-extract` job that runs with GNU tar first on PATH and
