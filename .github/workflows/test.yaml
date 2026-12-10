@@ -79,6 +79,56 @@ jobs:
               print(f"resolved {resolved!r} not found in installed {installed!r}")
               sys.exit(1)
 
+  windows-extract:
+    name: Test Windows extraction (${{ matrix.case }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [gnu-tar, windows-powershell]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install deps and build
+        run: npm ci && npm run build
+
+      # Git for Windows ships GNU tar; ahead of System32 it replaces bsdtar.
+      - name: Put GNU tar first on PATH
+        if: matrix.case == 'gnu-tar'
+        run: echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
+
+      # Without pwsh, tool-cache extracts zips with Windows PowerShell 5.1.
+      - name: Remove pwsh from PATH
+        if: matrix.case == 'windows-powershell'
+        shell: powershell
+        run: |
+          $kept = $env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'pwsh.exe')) }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "PATH=$($kept -join ';')`n")
+
+      - name: Show the tools the action will find
+        shell: cmd
+        run: |
+          where tar
+          tar --version
+          where pwsh || echo no pwsh on PATH
+          exit /b 0
+
+      - name: Setup kosli CLI
+        id: setup
+        uses: ./
+        with:
+          version: 2.11.27
+
+      - name: Verify installed version
+        run: |
+          installed=$(kosli version --short)
+          printf '%s' "$installed" | od -c
+          if [ "$installed" != "v2.11.27" ]; then
+            echo "expected v2.11.27, got ${installed}"
+            exit 1
+          fi
+
   mirror:
     name: Test download-url
     runs-on: ubuntu-latest

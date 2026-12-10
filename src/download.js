@@ -30,6 +30,10 @@ export function getAssetFilename({ version, platform, arch }) {
   return `kosli_${version}_${mapOS(platform)}_${mapArch(arch)}.${extension}`;
 }
 
+export function isZipAsset(assetFilename) {
+  return assetFilename.endsWith(".zip");
+}
+
 export const GITHUB_DOWNLOAD_URL = "https://github.com/kosli-dev/cli/releases/download";
 
 export function getDownloadUrl({ version, platform, arch, baseUrl = GITHUB_DOWNLOAD_URL }) {

@@ -1,0 +1,194 @@
+# Automated PR review using Claude (anthropics/claude-code-action).
+# Authenticates through Anthropic workload identity federation; needs these repository/org variables:
+#   ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID
+#
+# - PRs opened by dependency bots (dependabot, CI bots):
+#   Reviews dependency changelogs and usage in code for breaking changes and upgrade risks.
+# - All other PRs:
+#   General code review (quality, edge cases, bugs, readability, maintainability, tests).
+
+name: Claude PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review-dependency-updates:
+    if: contains(fromJSON('["dependabot[bot]", "ci-signed-commit-bot[bot]", "github-actions[bot]"]'), github.actor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Claude review (dependency updates)
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          track_progress: true
+          use_sticky_comment: true
+          allowed_bots: 'ci-signed-commit-bot[bot], dependabot[bot], github-actions[bot]'
+          claude_args: |
+            --max-turns 40
+            --max-budget-usd 5
+            --model claude-opus-5-5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Read CLAUDE.md in the repo root for architecture, testing and conventions.
+            Dependencies are either npm packages (package.json) or GitHub Actions used in .github/workflows/.
+
+            This PR updates dependencies. Please:
+
+            1. Identify which dependencies changed (npm packages and/or GitHub Actions).
+            2. For each changed dependency, consider changelogs, release notes, and semver: look for breaking changes, deprecations, and behavior changes that could affect this codebase.
+            3. Search the repo for how each upgraded dependency is used (imports, config, APIs, workflow inputs). Flag any usage that might break or behave differently after the upgrade.
+               Pay special attention to @actions/* packages (core, github, tool-cache) and to Node runtime requirements vs. the `runs.using` value in action.yml.
+            4. Call out specific risks (e.g. API changes, removed features, new defaults) and suggest follow-up checks or tests if needed.
+            5. If the scope is large, prioritize the most widely used or critical dependencies.
+
+            Note: The PR branch is already checked out in the current working directory.
+            Focus on upgrade safety and actionable concerns; keep the review concise and scoped to this PR.
+
+            Use `gh pr comment --edit-last --create-if-none` for top-level feedback,
+            so the summary replaces the previous run's summary instead of stacking.
+            Use `mcp__github_inline_comment__create_inline_comment` to highlight specific code issues.
+            Only post GitHub comments - don't submit review text as messages.
+
+  review-general:
+    # Skip for Dependabot|CI bot PRs
+    if: ${{ !contains(fromJSON('["dependabot[bot]", "ci-signed-commit-bot[bot]", "github-actions[bot]"]'), github.actor) && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write   # needed for the follow-up summary comment (gh pr comment)
+      issues: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # full history so the follow-up step can diff before..after
+
+      # ── First review: full pass ───────────────────────────────────────────────
+      - name: Full review
+        if: github.event.action != 'synchronize'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          track_progress: true
+          use_sticky_comment: true
+          allowed_bots: 'kosli-ai-agent'
+          claude_args: |
+            --max-turns 40
+            --max-budget-usd 5
+            --model claude-opus-5-5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*)"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Read CLAUDE.md in the repo root for architecture, testing patterns, invariants and conventions.
+            Use this context to assess whether the PR follows established conventions.
+            If the PR itself changes CLAUDE.md, call that out and judge the code against the version on the base branch.
+
+            ## Phase 1: Architectural Analysis
+
+            Check for good architectural decisions, well-known GitHub Action patterns (@actions/core,
+            @actions/tool-cache) and the logic of the proposed change.
+
+            Also make sure existing codebase patterns are followed, including general JavaScript/Node recommendations.
+            Check the change against every invariant listed in CLAUDE.md (version resolution, integrity,
+            Windows extraction, retries, backwards compatibility) and flag any it breaks or leaves untested.
+            Raise any findings in the review and propose changes.
+
+            ## Phase 2: Code Review
+
+            Review this PR for:
+
+            1. **Code quality** – clarity, consistency with the rest of the codebase, and adherence to existing patterns.
+            2. **Edge and corner cases** – missing null/empty checks, boundary conditions, error paths, and invalid inputs.
+            3. **Possible bugs or issues** – logic errors, race conditions, misuse of APIs, and incorrect assumptions.
+            4. **Readability and maintainability** – naming, structure, comments where needed, and ease of future changes.
+            5. **Testability and testing** – whether new/changed behavior is testable and whether tests (ava unit tests or the test.yaml matrix) are present and sufficient; suggest extra tests or coverage gaps where relevant.
+            6. **Security implications** – e.g. download integrity, token handling, shell/command injection, data exposure, and other security risks.
+            7. **Performance considerations** – potential performance bottlenecks (e.g. unnecessary downloads, missing caching) and other performance risks.
+
+            ## Phase 3: Acknowledge Good Work
+
+            Briefly note any well-designed patterns, good testing practices, or thoughtful improvements in the PR.
+            A good review balances constructive criticism with recognition of quality work.
+
+            Note: The PR branch is already checked out in the current working directory.
+            Be concise and actionable. Prefer inline suggestions where possible; add a short summary at the end.
+
+            Use `gh pr comment --edit-last --create-if-none` for top-level feedback,
+            so the summary replaces the previous run's summary instead of stacking.
+            Use `mcp__github_inline_comment__create_inline_comment` to highlight specific code issues.
+            Only post GitHub comments - don't submit review text as messages.
+
+      # ── Follow-up on pushes: only the delta and existing findings ────────────
+      - name: Follow-up review (new commits only)
+        if: github.event.action == 'synchronize'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          track_progress: true
+          use_sticky_comment: true
+          allowed_bots: 'kosli-ai-agent'
+          prompt: |
+            You are following up on an existing review of PR #${{ github.event.pull_request.number }}
+            in ${{ github.repository }}. New commits were pushed:
+            BEFORE=${{ github.event.before }}  AFTER=${{ github.event.after }}
+
+            Scope rules — follow these strictly:
+            - Review ONLY the lines changed in `git diff BEFORE..AFTER`. If BEFORE is not
+              reachable (force-push), fall back to `gh pr diff` but still only examine hunks
+              touched by the newest commits (`git log --oneline -n 20`).
+            - Do NOT re-review unchanged code and do NOT look for new issues in files or
+              regions these commits did not touch.
+
+            Steps:
+            1. Fetch the existing review comments on this PR (gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments
+               and gh pr view --comments). Collect every finding previously raised by Claude.
+            2. For each previous finding whose location is touched by the new commits, decide:
+               resolved / partially addressed / not addressed. Do not repeat the original finding
+               text — just state the status and, if still open, one sentence on what's missing.
+            3. Within the changed lines only, flag anything that would be a bug, security issue,
+               or a regression introduced by the fix itself (including a break of an invariant
+               listed in CLAUDE.md). Post these as inline comments.
+               Skip style nits and anything that is a matter of preference.
+            4. Post ONE summary comment via `gh pr comment` listing the status of each previous
+               finding you evaluated and the count of any new inline comments. If every touched
+               finding is resolved and nothing new was found, say so in a single line.
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 40
+            --max-budget-usd 5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Read,Grep,Glob"
