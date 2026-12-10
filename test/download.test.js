@@ -3,6 +3,7 @@ import {
   getAssetFilename,
   getChecksumsUrl,
   getDownloadUrl,
+  isZipAsset,
   resolveVersion,
   verifyChecksum
 } from "../src/download.js";
@@ -195,6 +196,20 @@ test("getAssetFilename renders the tar.gz asset name on linux", t => {
 
 test("getAssetFilename renders the zip asset name on windows", t => {
   t.is(getAssetFilename({ version: "2.11.43", platform: "win32", arch: "amd64" }), "kosli_2.11.43_windows_amd64.zip");
+});
+
+test("isZipAsset is true for the Windows assets", t => {
+  for (const arch of ["x64", "arm64"]) {
+    t.true(isZipAsset(getAssetFilename({ version: "2.11.43", platform: "win32", arch })));
+  }
+});
+
+test("isZipAsset is false for the linux and darwin assets", t => {
+  for (const platform of ["linux", "darwin"]) {
+    for (const arch of ["x64", "arm64"]) {
+      t.false(isZipAsset(getAssetFilename({ version: "2.11.43", platform, arch })));
+    }
+  }
 });
 
 test("getAssetFilename renders the darwin arm64 asset name", t => {

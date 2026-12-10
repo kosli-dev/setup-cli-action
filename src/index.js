@@ -3,7 +3,7 @@ import crypto from "crypto";
 import fs from "fs";
 import * as core from "@actions/core";
 import * as tc from "@actions/tool-cache";
-import { getAssetFilename, getChecksumsUrl, getDownloadUrl, resolveVersion, verifyChecksum } from "./download.js";
+import { getAssetFilename, getChecksumsUrl, getDownloadUrl, isZipAsset, resolveVersion, verifyChecksum } from "./download.js";
 import { withRetries } from "./retry.js";
 
 async function setup() {
@@ -27,7 +27,10 @@ async function setup() {
         { onRetry: logRetry("downloading Kosli CLI") }
       );
       await verifyDownload({ pathToTarball, version: resolvedVersion, platform, arch });
-      const extracted = await tc.extractTar(pathToTarball);
+      const extracted = await extractArchive(
+        pathToTarball,
+        getAssetFilename({ version: resolvedVersion, platform, arch })
+      );
       pathToCLI = await tc.cacheDir(extracted, "kosli", resolvedVersion);
     } else {
       console.log(`using cached Kosli CLI v${resolvedVersion} from ${pathToCLI}`);
@@ -39,6 +42,17 @@ async function setup() {
   } catch (e) {
     core.setFailed(e);
   }
+}
+
+// tc.extractTar runs whichever tar is first on PATH, and GNU tar cannot read a zip.
+// Without pwsh, tc.extractZip uses Expand-Archive, which needs a .zip extension.
+async function extractArchive(archivePath, assetFilename) {
+  if (!isZipAsset(assetFilename)) {
+    return tc.extractTar(archivePath);
+  }
+  const zipPath = `${archivePath}.zip`;
+  fs.renameSync(archivePath, zipPath);
+  return tc.extractZip(zipPath);
 }
 
 // Verify the downloaded asset against the release's SHA-256 checksums file. A
