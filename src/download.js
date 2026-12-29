@@ -72,29 +72,34 @@ export function verifyChecksum(actualHex, checksumsText, assetFilename) {
 }
 
 // Classify the `version` input:
-//   "latest"           -> { kind: "latest" }              resolve newest stable release
-//   "2" / "v2"         -> { kind: "partial", major: 2 }   newest stable 2.x
-//   "2.11" / "v2.11"   -> { kind: "partial", major: 2, minor: 11 }  newest stable 2.11.z
-//   "2.11.43"          -> { kind: "exact" }               used verbatim, no API call
-//   anything else      -> { kind: "literal" }             used verbatim (e.g. "Latest")
+//   "latest"             -> { kind: "latest" }              resolve newest stable release
+//   "2" / "v2"           -> { kind: "partial", major: 2 }   newest stable 2.x
+//   "2.11" / "v2.11"     -> { kind: "partial", major: 2, minor: 11 }  newest stable 2.11.z
+//   "2.11.43"            -> { kind: "exact" }               used as-is, no API call
+//   "2.0.0-rc1"          -> { kind: "exact" }               pre-release, used as-is, no API call
+//   anything else        -> throws
 export function classifyVersion(version) {
   if (version === "latest") {
     return { kind: "latest" };
   }
-  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version);
-  if (!match) {
-    return { kind: "literal" };
-  }
-  const [, major, minor, patch] = match;
-  if (patch !== undefined) {
+  if (/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version)) {
     return { kind: "exact" };
   }
-  return {
-    kind: "partial",
-    major: Number(major),
-    minor: minor === undefined ? undefined : Number(minor)
-  };
+  const partial = /^v?(\d+)(?:\.(\d+))?$/.exec(version);
+  if (partial) {
+    const [, major, minor] = partial;
+    return {
+      kind: "partial",
+      major: Number(major),
+      minor: minor === undefined ? undefined : Number(minor)
+    };
+  }
+  throw new Error(
+    `invalid version ${JSON.stringify(version)}: use "latest", a major ("2"), a major.minor ("2.11") or a full version ("2.11.43")`
+  );
 }
+
+const stableTag = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
 function compareSemver(a, b) {
   for (let i = 0; i < 3; i++) {
@@ -114,7 +119,7 @@ function highestStableRelease(releases, major, minor) {
     if (release.draft || release.prerelease) {
       continue;
     }
-    const parsed = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(release.tag_name || "");
+    const parsed = stableTag.exec(release.tag_name || "");
     if (!parsed) {
       continue;
     }
@@ -141,11 +146,6 @@ export async function resolveVersion(version, token, octokit) {
     return version.replace(/^v/, "");
   }
 
-  // Any other literal tag (e.g. "Latest") is used exactly as given, no API call.
-  if (spec.kind === "literal") {
-    return version;
-  }
-
   const client = octokit || github.getOctokit(token);
 
   if (spec.kind === "latest") {
@@ -159,7 +159,12 @@ export async function resolveVersion(version, token, octokit) {
       throw new Error(`failed to resolve latest Kosli CLI version from GitHub: ${e.message}`);
     }
     const tag = release.data.tag_name;
-    return tag.startsWith("v") ? tag.slice(1) : tag;
+    if (!stableTag.test(tag)) {
+      throw new Error(
+        `newest Kosli CLI release has an unexpected tag ${JSON.stringify(tag)}: pin a version ("2.11.43") instead of "latest"`
+      );
+    }
+    return tag.replace(/^v/, "");
   }
 
   // spec.kind === "partial": newest stable release within the requested major

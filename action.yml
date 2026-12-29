@@ -2,7 +2,7 @@ name: setup-kosli-cli
 description: Install the Kosli CLI on Github Actions runners
 inputs:
   version:
-    description: Version of Kosli CLI to install. Accepts a full semver (e.g. 2.11.43) used as-is, a major pin "2" or major.minor pin "2.11" resolved to the newest stable release in that line, or `latest`. Defaults to latest.
+    description: Version of Kosli CLI to install. Accepts a full version (e.g. 2.11.43 or 2.0.0-rc1, with or without a leading v) used as-is, a major pin "2" or major.minor pin "2.11" (with or without a leading v) resolved to the newest stable release in that line, or `latest`. Defaults to latest. Any other value fails.
     required: false
     default: latest
   github-token:

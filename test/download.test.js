@@ -84,9 +84,10 @@ test("resolveVersion surfaces a descriptive error when the API call fails", asyn
   });
 });
 
-test("resolveVersion treats 'Latest' (mixed case) as a literal tag, not an alias", async t => {
-  const result = await resolveVersion("Latest", "token-unused");
-  t.is(result, "Latest");
+test("resolveVersion rejects 'Latest' (mixed case): it is not the alias and not a version", async t => {
+  await t.throwsAsync(resolveVersion("Latest", "token-unused"), {
+    message: 'invalid version "Latest": use "latest", a major ("2"), a major.minor ("2.11") or a full version ("2.11.43")'
+  });
 });
 
 // --- major / minor version pinning ---

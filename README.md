@@ -71,13 +71,15 @@ steps:
 The action supports the following inputs:
 
 - `version`: The version of `kosli` to install. Accepts:
-  - a full semver, e.g. `2.11.43`, installed as-is;
-  - a major pin, e.g. `"2"`, which resolves to the newest stable `2.x` release;
-  - a major.minor pin, e.g. `"2.11"`, which resolves to the newest stable `2.11.z` release;
+  - a full version, e.g. `2.11.43` or `v2.11.43`, installed as-is;
+  - a full pre-release version, e.g. `2.0.0-rc1` or `v2.0.0-rc1`, installed as-is;
+  - a major pin, e.g. `"2"` or `"v2"`, which resolves to the newest stable `2.x` release;
+  - a major.minor pin, e.g. `"2.11"` or `"v2.11"`, which resolves to the newest stable `2.11.z` release;
   - the alias `latest`, which resolves to the newest stable release of `kosli-dev/cli`.
 
   Major and minor pins resolve at runtime and never select a pre-release or a higher major.
   Quote partial versions (see the note above). Defaults to `latest`.
+  Any other value fails the step with an error.
 - `github-token`: Token used to authenticate the GitHub API calls that resolve `latest` or a
   major/minor pin. Defaults to `${{ github.token }}`; normally you do not need to set this.
 

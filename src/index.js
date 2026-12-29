@@ -56,9 +56,7 @@ async function extractArchive(archivePath, assetFilename) {
 }
 
 // Verify the downloaded asset against the release's SHA-256 checksums file. A
-// mismatch (or the asset missing from the file) throws and fails the action. If the
-// release published no checksums file at all (e.g. very old versions), we warn and
-// continue rather than break the install.
+// missing checksums file, a missing entry or a mismatch fails the action.
 async function verifyDownload({ pathToTarball, version, platform, arch }) {
   const checksumsUrl = getChecksumsUrl(version);
   let checksumsPath;
@@ -68,13 +66,7 @@ async function verifyDownload({ pathToTarball, version, platform, arch }) {
       { onRetry: logRetry("downloading Kosli CLI checksums") }
     );
   } catch (e) {
-    if (e.httpStatusCode === 404) {
-      core.warning(
-        `no checksums file published for Kosli CLI v${version}; skipping checksum verification`
-      );
-      return;
-    }
-    throw e;
+    throw new Error(`failed to download the checksums file ${checksumsUrl}: ${e.message}`, { cause: e });
   }
 
   const assetFilename = getAssetFilename({ version, platform, arch });
