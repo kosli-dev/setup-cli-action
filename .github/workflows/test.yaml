@@ -128,3 +128,34 @@ jobs:
             echo "expected v2.11.27, got ${installed}"
             exit 1
           fi
+
+  invalid-version:
+    name: Reject an invalid version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install deps and build
+        run: npm ci && npm run build
+
+      - name: Setup kosli CLI with an invalid version
+        id: setup
+        continue-on-error: true
+        uses: ./
+        with:
+          version: ../x
+
+      - name: Check the step failed and nothing was installed
+        env:
+          OUTCOME: ${{ steps.setup.outcome }}
+        run: |
+          if [ "$OUTCOME" != failure ]; then echo "expected failure, got $OUTCOME"; exit 1; fi
+          if command -v kosli; then echo "kosli is on PATH"; exit 1; fi
+
+      - name: Check the failure is the validation error, not a download error
+        env:
+          INPUT_VERSION: ../x
+        run: |
+          if out=$(node src/index.js 2>&1); then echo "expected a non-zero exit"; exit 1; fi
+          grep -qF 'invalid version "../x"' <<<"$out" || { echo "$out"; exit 1; }
