@@ -66,7 +66,7 @@ async function verifyDownload({ pathToTarball, version, platform, arch }) {
       { onRetry: logRetry("downloading Kosli CLI checksums") }
     );
   } catch (e) {
-    throw new Error(`failed to download the checksums file ${checksumsUrl}: ${e.message}`);
+    throw new Error(`failed to download the checksums file ${checksumsUrl}: ${e.message}`, { cause: e });
   }
 
   const assetFilename = getAssetFilename({ version, platform, arch });
