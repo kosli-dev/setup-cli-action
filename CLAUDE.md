@@ -20,16 +20,18 @@ dependencies (`octokit`, `sleeper`, `random`), leaving `index.js` as thin glue.
   with fakes; nothing in them touches the network.
 - Integration: `.github/workflows/test.yaml` runs the action (`uses: ./`) across OS × version
   (`2.11.27`, `"2"`, `"2.11"`, `latest`), plus a `windows-extract` job that runs with GNU tar first on PATH and
-  without `pwsh`. A change to `index.js`, extraction or platform handling is proven there, not in ava.
+  without `pwsh`, and an `invalid-version` job that checks a bad `version` fails with the validation message.
+  A change to `index.js`, extraction or platform handling is proven there, not in ava.
 
 ## Invariants
 
 - **Version resolution** (`classifyVersion` / `resolveVersion`):
-  - a full semver is used as-is with no API call;
+  - a full version is used as-is with no API call;
   - `"2"` / `"2.11"` resolve to the newest *stable* release in that line, never a pre-release or a higher major;
-  - the `version` output is always a bare `x.y.z`, without a leading `v`.
+  - anything that is not `latest`, a major/minor pin or a full (optionally pre-release) version throws before any network call;
+  - the `version` output is always a bare `x.y.z` or `x.y.z-pre`, without a leading `v`.
 - **Integrity**: the downloaded asset is checked against the release's `kosli_<v>_checksums.txt`.
-  A mismatch or a missing entry fails the action. A 404 on the checksums file (old releases) warns and continues.
+  A mismatch, a missing entry or a missing checksums file fails the action.
 - **Windows**: assets are `.zip`, everything else is `.tar.gz`. `tc.extractTar` runs whichever `tar` is first
   on PATH (GNU tar can't read zips), and `Expand-Archive` (used when `pwsh` is absent) needs a `.zip`
   extension, so `extractArchive` renames the download before calling `tc.extractZip`.
