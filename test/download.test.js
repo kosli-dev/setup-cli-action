@@ -7,6 +7,7 @@ import {
   resolveVersion,
   verifyChecksum
 } from "../src/download.js";
+import { withRetries } from "../src/retry.js";
 
 const baseUrl = "https://github.com/kosli-dev/cli/releases/download/";
 const testCases = [
@@ -176,6 +177,74 @@ test("resolveVersion surfaces a descriptive error when listing releases fails", 
   await t.throwsAsync(resolveVersion("2", "", octokit), {
     message: /failed to resolve Kosli CLI version "2".*rate limit/
   });
+});
+
+test("resolveVersion preserves error cause so withRetries retries transient 'latest' failures", async t => {
+  let calls = 0;
+  const octokit = {
+    rest: {
+      repos: {
+        getLatestRelease: async () => {
+          calls++;
+          if (calls < 2) {
+            const err = new Error("Bad Gateway");
+            err.status = 502;
+            throw err;
+          }
+          return { data: { tag_name: "v2.12.0" } };
+        }
+      }
+    }
+  };
+  const version = await withRetries(
+    () => resolveVersion("latest", "", octokit),
+    { sleeper: () => Promise.resolve(), random: () => 0 }
+  );
+  t.is(version, "2.12.0");
+  t.is(calls, 2);
+});
+
+test("resolveVersion preserves error cause so withRetries retries transient partial-version failures", async t => {
+  let calls = 0;
+  const octokit = {
+    paginate: async () => {
+      calls++;
+      if (calls < 2) {
+        const err = new Error("Service Unavailable");
+        err.status = 503;
+        throw err;
+      }
+      return releaseFixture;
+    },
+    rest: { repos: { listReleases: () => ({ data: [] }) } }
+  };
+  const version = await withRetries(
+    () => resolveVersion("2", "", octokit),
+    { sleeper: () => Promise.resolve(), random: () => 0 }
+  );
+  t.is(version, "2.27.3");
+  t.is(calls, 2);
+});
+
+test("resolveVersion does not trigger retries on non-transient Octokit errors", async t => {
+  let calls = 0;
+  const octokit = {
+    rest: {
+      repos: {
+        getLatestRelease: async () => {
+          calls++;
+          const err = new Error("Not Found");
+          err.status = 404;
+          throw err;
+        }
+      }
+    }
+  };
+  const err = await t.throwsAsync(
+    withRetries(() => resolveVersion("latest", "", octokit), { sleeper: () => Promise.resolve() })
+  );
+  t.is(calls, 1);
+  t.is(err.cause.status, 404);
 });
 
 // --- leading "v" on an exact pin ---
