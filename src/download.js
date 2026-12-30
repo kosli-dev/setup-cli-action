@@ -156,7 +156,7 @@ export async function resolveVersion(version, token, octokit) {
         repo: "cli"
       });
     } catch (e) {
-      throw new Error(`failed to resolve latest Kosli CLI version from GitHub: ${e.message}`);
+      throw new Error(`failed to resolve latest Kosli CLI version from GitHub: ${e.message}`, { cause: e });
     }
     const tag = release.data.tag_name;
     if (!stableTag.test(tag)) {
@@ -177,7 +177,7 @@ export async function resolveVersion(version, token, octokit) {
       per_page: 100
     });
   } catch (e) {
-    throw new Error(`failed to resolve Kosli CLI version "${version}" from GitHub: ${e.message}`);
+    throw new Error(`failed to resolve Kosli CLI version "${version}" from GitHub: ${e.message}`, { cause: e });
   }
 
   const resolved = highestStableRelease(releases, spec.major, spec.minor);

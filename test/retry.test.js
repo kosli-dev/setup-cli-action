@@ -115,6 +115,43 @@ test("isTransientError handles null/undefined safely", t => {
   t.false(isTransientError(undefined));
 });
 
+test("isTransientError inspects wrapped error causes", t => {
+  const status502 = Object.assign(new Error("Bad Gateway"), { status: 502 });
+  t.true(isTransientError(new Error("wrapped", { cause: status502 })));
+
+  const netErr = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+  const fetchErr = new TypeError("fetch failed", { cause: netErr });
+  t.true(isTransientError(new Error("wrapped", { cause: fetchErr })));
+
+  const status404 = Object.assign(new Error("Not Found"), { status: 404 });
+  t.false(isTransientError(new Error("wrapped", { cause: status404 })));
+
+  const hardNetErr = Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+  t.false(isTransientError(new Error("wrapped", { cause: hardNetErr })));
+
+  const circular = new Error("loop");
+  circular.cause = circular;
+  t.false(isTransientError(circular));
+});
+
+test("isTransientError ignores synthetic status=500 on RequestError without response and inspects cause", t => {
+  const enotfound = Object.assign(new Error("getaddrinfo ENOTFOUND api.github.com"), { code: "ENOTFOUND" });
+  const reqErrHard = Object.assign(new Error("request to https://api.github.com failed"), {
+    status: 500,
+    response: undefined,
+    cause: new TypeError("fetch failed", { cause: enotfound })
+  });
+  t.false(isTransientError(new Error("wrapped", { cause: reqErrHard })));
+
+  const econnreset = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+  const reqErrTransient = Object.assign(new Error("request to https://api.github.com failed"), {
+    status: 500,
+    response: undefined,
+    cause: new TypeError("fetch failed", { cause: econnreset })
+  });
+  t.true(isTransientError(new Error("wrapped", { cause: reqErrTransient })));
+});
+
 test("computeBackoff respects cap and applies jitter", t => {
   // attempt 0, base 1000, factor 2, cap 60000, random=1 → just under 1000
   const d0 = computeBackoff(0, { baseDelayMs: 1000, factor: 2, maxDelayMs: 60000 }, () => 0.999);

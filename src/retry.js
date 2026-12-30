@@ -10,18 +10,21 @@ const TRANSIENT_NETWORK_CODES = new Set([
 ]);
 
 export function isTransientError(err) {
-  if (!err) return false;
-  if (typeof err.httpStatusCode === "number") {
-    return err.httpStatusCode >= 500 || err.httpStatusCode === 429 || err.httpStatusCode === 408;
-  }
-  if (typeof err.status === "number") {
-    return err.status >= 500 || err.status === 429 || err.status === 408;
-  }
-  if (typeof err.code === "string" && TRANSIENT_NETWORK_CODES.has(err.code)) {
-    return true;
-  }
-  if (typeof err.message === "string" && /Unexpected HTTP response:\s*(5\d\d|429|408)/.test(err.message)) {
-    return true;
+  const seen = new Set();
+  for (let cur = err; cur && !seen.has(cur); cur = cur.cause) {
+    seen.add(cur);
+    if (typeof cur.httpStatusCode === "number") {
+      return cur.httpStatusCode >= 500 || cur.httpStatusCode === 429 || cur.httpStatusCode === 408;
+    }
+    if (typeof cur.status === "number" && !(cur.cause && !cur.response)) {
+      return cur.status >= 500 || cur.status === 429 || cur.status === 408;
+    }
+    if (typeof cur.code === "string" && TRANSIENT_NETWORK_CODES.has(cur.code)) {
+      return true;
+    }
+    if (typeof cur.message === "string" && /Unexpected HTTP response:\s*(5\d\d|429|408)/.test(cur.message)) {
+      return true;
+    }
   }
   return false;
 }
